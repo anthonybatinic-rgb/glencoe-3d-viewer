@@ -1089,6 +1089,7 @@ button { cursor: pointer; }
 }
 
 </style>
+<link rel="stylesheet" href="design.css">
 <div id="app">
 
   <div class="topbar">
@@ -1096,6 +1097,8 @@ button { cursor: pointer; }
     <div class="title" id="docTitle">Glencoe Group 3D<small>IFC &amp; PDF viewer</small></div>
     <button class="iconbtn" id="btnFind" data-icon="search" hidden aria-label="Search text"></button>
     <button class="iconbtn" id="btnPages" data-icon="grid" hidden aria-label="Pages"></button>
+    <button class="iconbtn" id="btnHelp" data-icon="info" aria-label="How to move the view"></button>
+    <button class="iconbtn" id="btnTheme" aria-label="Switch light or dark">◐</button>
     <button class="iconbtn" id="btnAdd" data-icon="plus" aria-label="Open files"></button>
   </div>
 
@@ -1105,12 +1108,15 @@ button { cursor: pointer; }
     <div class="view home active" id="viewHome">
       <div class="home-inner">
         <div class="hero">
-          <h1>IFC &amp; PDF viewer</h1>
-          <p>3D models and shop drawings, on your phone. Files are kept on the
-             device and open without a signal.</p>
+          <p class="kicker">Glencoe Group</p>
+          <h1>Shop drawings and models</h1>
+          <p>Open a model or drawing on site. Files stay on this phone and open without a signal.</p>
           <button class="btn primary" id="btnAdd2">
             <span data-icon="plus"></span> Open a file
           </button>
+          <div class="formats" aria-label="Supported files">
+            <span>IFC</span><span>DXF</span><span>3DS</span><span>PDF</span>
+          </div>
           <button class="btn wide" id="btnHomeScreen" type="button" style="margin-top:12px">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect x="5" y="3" width="14" height="18" rx="2"/>
@@ -1227,7 +1233,8 @@ button { cursor: pointer; }
         <div class="mlabels" id="m3dlabels"></div>
 
         <div class="floats">
-          <button class="fbtn" id="btnFit" data-icon="fit" aria-label="Fit model"></button>
+          <button class="fbtn" id="btnFit" data-icon="fit" aria-label="Fit drawing to the screen"></button>
+          <button class="fbtn" id="btnLayers" data-icon="list" hidden aria-label="Layers"></button>
           <button class="fbtn" id="btnProj" aria-label="Projection">3D</button>
           <button class="fbtn" id="btnClip" data-icon="clip" aria-label="Section"></button>
           <button class="fbtn" id="btnGrid" data-icon="grid" hidden aria-label="Toggle grid"></button>
@@ -1258,6 +1265,7 @@ button { cursor: pointer; }
         </div>
 
         <div class="hud" id="ifchud"></div>
+        <div class="navhelp" id="navhelp"><b>Move the view.</b> Drag to orbit or pan. Pinch to zoom. Fit shows the drawing again.</div>
       </div>
       <div class="toolbar">
         <button class="iconbtn" id="btnTree" data-icon="list" aria-label="Element list"></button>
@@ -1583,6 +1591,7 @@ function kindOf(name) {
   if (x === 'pdf') return 'pdf';
   if (x === 'ifc' || x === 'ifczip' || x === 'ifcxml') return 'ifc';
   if (x === 'dxf') return 'dxf';
+  if (x === '3ds') return '3ds';
   return null;
 }
 
@@ -5158,6 +5167,7 @@ IfcView.loadDxf = async function (buf, name) {
   this.applyTheme();
   this.viewer.setModel(model);
   this.bind();
+  this.applyLayerDefaults();
 
   /* a flat DXF is a plan, so look straight down at it rather than
    * opening on an isometric that shows it edge-on */
@@ -5196,7 +5206,158 @@ IfcView.loadDxf = async function (buf, name) {
   }
   toast(model.elements.length.toLocaleString() + ' items · ' +
     model.mb.tris.toLocaleString() + ' triangles · ' + (ms / 1000).toFixed(1) + 's');
+  this.applyLayerDefaults();
+  this.fitVisible();
+  this.showNavHelp();
   return model;
+};
+
+IfcView.loadCad = async function (buf, name, kind) {
+  var t0 = performance.now();
+  busy('Reading ' + name, 'Reading 3DS');
+  await breathe();
+  if (!window.GlencoeFormats) throw new Error('The model reader did not load.');
+  var model = await GlencoeFormats.load3ds(buf, name, function (f, msg) { busySub(msg); busyBar(f); });
+
+  this.model = model;
+  this.treeOpen = Object.create(null);
+  this._groups = null;
+  this._filter = '';
+  this.treeMode = 'type';
+  $('#btnGrid').hidden = true;
+
+  var canvas = $('#glcanvas');
+  if (!this.viewer) this.viewer = new Viewer(canvas);
+  this.applyTheme();
+  this.viewer.setModel(model);
+  this.bind();
+
+  var dz = model.max[2] - model.min[2];
+  var dxy = Math.max(model.max[0] - model.min[0], model.max[1] - model.min[1]);
+  if (dz < dxy * 0.02) {
+    this.viewer.stdView('top');
+    $$('#viewcube button').forEach(function (o) {
+      o.classList.toggle('on', o.dataset.v === 'top');
+    });
+    this.updateCompass();
+  }
+
+  var v = this.viewer;
+  var self_ = this;
+  v.onFrame = function () { Measure3D.draw(); self_.drawDxfText(); self_.updateCompass(); self_.drawGrid(); };
+  Measure3D.bind();
+  Measure3D.reset();
+  Measure3D.setActive(false);
+  this.applyColourMode();
+  this.updateHud();
+  this.setSel(-1);
+  $('#clipPos').value = 1000;
+  v.clipOn = false;
+  v.clipFrac = 1;
+  $('#clipbar').classList.remove('show');
+  $('#btnClip').classList.remove('on');
+
+  busyDone();
+  this.applyLayerDefaults();
+  this.fitVisible();
+  this.showNavHelp();
+  var ms = Math.round(performance.now() - t0);
+  toast(model.elements.length.toLocaleString() + ' items · ' +
+    model.mb.tris.toLocaleString() + ' triangles · ' + (ms / 1000).toFixed(1) + 's');
+  return model;
+};
+
+IfcView.contrastCadColours = function () {
+  var m = this.model, v = this.viewer;
+  if (!m || !v || m.kind !== 'dxf') return;
+  var dark = matchMedia('(prefers-color-scheme: dark)').matches;
+  var attr = document.documentElement.getAttribute('data-theme');
+  if (attr === 'dark') dark = true;
+  if (attr === 'light') dark = false;
+  v.recolor(function (i) {
+    var c = m.elements[i].color;
+    if (!c) return c;
+    var lum = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    if (dark && lum < 0.16) return [0.88, 0.90, 0.93];
+    if (!dark && lum > 0.84) return [0.12, 0.13, 0.15];
+    return c;
+  });
+};
+
+IfcView.applyLayerDefaults = function () {
+  var m = this.model, v = this.viewer;
+  if (!m || !v || !m.layers) { this.contrastCadColours(); return; }
+  var hide = [];
+  for (var i = 0; i < m.elements.length; i++) {
+    var L = m.layers[m.elements[i].layer];
+    if (L && L.on === false) hide.push(i);
+  }
+  if (hide.length) v.setHidden(hide, true);
+  this.contrastCadColours();
+  this.updateHud();
+};
+
+IfcView.fitVisible = function () {
+  var m = this.model, v = this.viewer;
+  if (!m || !v) return;
+  var centers = [];
+  var i, e, cx, cy, cz;
+  function addBounds(ix, box) {
+    var el = m.elements[ix];
+    var mb = m.mb;
+    var p, a, x, y, z;
+    var minx = Infinity, miny = Infinity, minz = Infinity;
+    var maxx = -Infinity, maxy = -Infinity, maxz = -Infinity;
+    var seen = 0;
+    function take(buf, i0, i1) {
+      for (p = i0; p < i1; p++) {
+        x = buf[p * 3]; y = buf[p * 3 + 1]; z = buf[p * 3 + 2];
+        if (x < minx) minx = x; if (x > maxx) maxx = x;
+        if (y < miny) miny = y; if (y > maxy) maxy = y;
+        if (z < minz) minz = z; if (z > maxz) maxz = z;
+        seen++;
+      }
+    }
+    if (el.v1 > el.v0) take(mb.pos.view(), el.v0, el.v1);
+    else if (el.l1 > el.l0) take(mb.lpos.view(), el.l0, el.l1);
+    if (!seen) return;
+    box.push({
+      min: [minx, miny, minz],
+      max: [maxx, maxy, maxz],
+      c: [(minx + maxx) / 2, (miny + maxy) / 2, (minz + maxz) / 2]
+    });
+  }
+  var boxes = [];
+  for (i = 0; i < m.elements.length; i++) {
+    if (v.hidden[i]) continue;
+    addBounds(i, boxes);
+  }
+  if (!boxes.length) { v.fit(); return; }
+  var mx = boxes.map(function (b) { return b.c[0]; }).sort(function (a, b) { return a - b; });
+  var my = boxes.map(function (b) { return b.c[1]; }).sort(function (a, b) { return a - b; });
+  var medx = mx[(mx.length / 2) | 0], medy = my[(my.length / 2) | 0];
+  var dist = boxes.map(function (b) { return Math.hypot(b.c[0] - medx, b.c[1] - medy); }).sort(function (a, b) { return a - b; });
+  var medd = dist[(dist.length / 2) | 0] || 1;
+  var limit = Math.max(medd * 25, 1);
+  var use = boxes.filter(function (b) { return Math.hypot(b.c[0] - medx, b.c[1] - medy) <= limit; });
+  if (use.length < Math.max(1, boxes.length * 0.6)) use = boxes;
+  var min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  use.forEach(function (b) {
+    for (var k = 0; k < 3; k++) {
+      if (b.min[k] < min[k]) min[k] = b.min[k];
+      if (b.max[k] > max[k]) max[k] = b.max[k];
+    }
+  });
+  v.fit(min, max);
+  if (use.length < boxes.length) toast('Fitted to the main drawing. A few distant objects are off screen.');
+};
+
+IfcView.showNavHelp = function () {
+  var box = $('#navhelp');
+  if (!box) return;
+  box.classList.add('show');
+  clearTimeout(this._helpT);
+  this._helpT = setTimeout(function () { box.classList.remove('show'); }, 2800);
 };
 
 /* ------------------------------------------------------------- opening */
@@ -5527,7 +5688,12 @@ IfcView.bind = function () {
     });
   });
 
-  $('#btnFit').addEventListener('click', function () { self_.viewer.fit(); });
+  $('#btnFit').addEventListener('click', function () { self_.fitVisible(); });
+  $('#btnLayers').addEventListener('click', function () {
+    self_.treeMode = 'type';
+    self_._groups = null;
+    self_.showTree();
+  });
 
   $('#btnProj').addEventListener('click', function () {
     var v = self_.viewer;
@@ -7496,13 +7662,15 @@ Library.refresh = async function () {
   box.textContent = '';
 
   if (!list.length) {
-    box.appendChild(el('div', 'empty',
-      'No files yet. Tap “Open a file” and pick an IFC model or a PDF drawing.'));
+    var empty = el('div', 'empty');
+    empty.appendChild(el('strong', null, 'No files on this phone yet'));
+    empty.appendChild(document.createTextNode('Open an IFC or 3DS model, or a DXF or PDF drawing. Nothing is uploaded.'));
+    box.appendChild(empty);
   }
 
   list.forEach(function (rec) {
     var card = el('div', 'filecard');
-    var k = el('div', 'kind ' + rec.kind, rec.kind.toUpperCase());
+    var k = el('div', 'kind ' + (rec.kind === '3ds' ? 'tds' : rec.kind), rec.kind.toUpperCase());
     card.appendChild(k);
     var meta = el('div', 'meta');
     meta.appendChild(el('div', 'nm', rec.name));
@@ -7596,6 +7764,9 @@ Library.open = async function (id) {
     } else if (rec.kind === 'dxf') {
       route('ifc', rec.name, rec.size, 'dxf');
       await IfcView.loadDxf(rec.data, rec.name);
+    } else if (rec.kind === '3ds') {
+      route('ifc', rec.name, rec.size, '3ds');
+      await IfcView.loadCad(rec.data, rec.name, '3ds');
     } else {
       route('ifc', rec.name, rec.size);
       await IfcView.load(rec.data, rec.name);
@@ -7909,6 +8080,8 @@ Dxf.build = async function (text, onProg) {
 
   for (var i = 0; i < ents.length; i++) {
     var e = ents[i];
+    if (e[67] != null && +e[67] === 1) { model.skipped++; continue; }
+    if (e.__type === 'VIEWPORT') { model.skipped++; continue; }
     var layer = e[8] || '0';
     var v0 = mb.pos.n / 3, l0 = mb.lpos.n / 3;
     mb.cur = model.elements.length;
@@ -7988,6 +8161,7 @@ Dxf.build = async function (text, onProg) {
     if (tp.z > model.max[2]) model.max[2] = tp.z;
   }
   if (!isFinite(model.min[0])) { model.min = [0, 0, 0]; model.max = [1, 1, 1]; }
+  if (window.GlencoeFormats) GlencoeFormats.recenter(model);
 
   model.bigModel = model.elements.length > 20000;
   onProg(1, 'Ready');
@@ -8251,15 +8425,17 @@ function route(view, name, size, kind) {
   $('#btnAdd').hidden = !home;
   $('#btnFind').hidden = view !== 'pdf';
   $('#btnPages').hidden = view !== 'pdf';
+  $('#btnLayers').hidden = !(view === 'ifc' && (kind === 'dxf' || kind === '3ds'));
+  if (home && $('#navhelp')) $('#navhelp').classList.remove('show');
 
   var t = $('#docTitle');
   if (home) {
-    t.innerHTML = 'Glencoe Group 3D<small>IFC &amp; PDF viewer</small>';
+    t.innerHTML = 'Glencoe Group<small>Drawings and models</small>';
   } else {
     t.textContent = '';
     t.appendChild(document.createTextNode(name || ''));
     var s = el('small', null,
-      (view === 'pdf' ? 'PDF' : kind === 'dxf' ? 'DXF drawing' : 'IFC model') +
+      (view === 'pdf' ? 'PDF' : kind === 'dxf' ? 'DXF drawing' : kind === '3ds' ? '3DS model' : 'IFC model') +
       (size ? '  ·  ' + fmtBytes(size) : ''));
     t.appendChild(s);
   }
@@ -8287,6 +8463,33 @@ function route(view, name, size, kind) {
   });
   $('#btnAdd').addEventListener('click', function () { Library.pick(); });
   $('#btnAdd2').addEventListener('click', function () { Library.pick(); });
+
+  try {
+    var savedTheme = localStorage.getItem('glencoe-theme');
+    if (savedTheme === 'light' || savedTheme === 'dark') {
+      document.documentElement.setAttribute('data-theme', savedTheme);
+    }
+  } catch (e) { /* private mode */ }
+
+  $('#btnTheme').addEventListener('click', function () {
+    var cur = document.documentElement.getAttribute('data-theme');
+    var dark = cur ? cur === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+    var next = dark ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    try { localStorage.setItem('glencoe-theme', next); } catch (e2) {}
+    IfcView.applyTheme();
+  });
+
+  $('#btnHelp').addEventListener('click', function () {
+    var box = el('div', 'helpbox');
+    box.innerHTML = '<h3>Drawings and models</h3><ul>' +
+      '<li>Drag to orbit a 3D model. On a flat drawing, drag to pan.</li>' +
+      '<li>Pinch to zoom. Use two fingers to pan.</li>' +
+      '<li>Fit shows the whole drawing. Layers turns drawing layers on and off.</li>' +
+      '<li>Tap a part to see its details. Double-tap to zoom to it.</li>' +
+      '</ul><h3>Files stay here</h3><p>IFC, DXF, 3DS and PDF files are stored on this phone only. They are not uploaded.</p>';
+    sheetShow('How to use this viewer', box);
+  });
 
   $('#btnBack').addEventListener('click', function () {
     route('home');
@@ -8500,4 +8703,5 @@ function route(view, name, size, kind) {
   });
 })();
 </script>
+<script src="app-formats.js"></script>
 </body></html>
