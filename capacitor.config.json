@@ -1,0 +1,25 @@
+{
+  "appId": "au.com.glencoe.viewer",
+  "appName": "Glencoe 3D",
+  "webDir": "www",
+  "backgroundColor": "#101114",
+  "ios": {
+    "contentInset": "never",
+    "preferredContentMode": "mobile",
+    "scheme": "Glencoe 3D"
+  },
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 800,
+      "backgroundColor": "#101114",
+      "showSpinner": false
+    },
+    "StatusBar": {
+      "style": "DARK",
+      "backgroundColor": "#101114"
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "originHash" : "c1b1c999e6bb1da2eee563dcfaa4fefcb576118722ef2cf9b8d29a87ed224b8f",
+  "pins" : [
+    {
+      "identity" : "ion-ios-filesystem",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/ionic-team/ion-ios-filesystem.git",
+      "state" : {
+        "revision" : "549c18ad9d9bb70d05df37cc3f6f7aa7f5d0ee52",
+        "version" : "2.0.1"
+      }
+    }
+  ],
+  "version" : 3
+}
