@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Glencoe 3D</string>
+    <string name="title_activity_main">Glencoe 3D</string>
+    <string name="package_name">au.com.glencoe.viewer</string>
+    <string name="custom_url_scheme">au.com.glencoe.viewer</string>
+</resources>

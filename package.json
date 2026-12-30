@@ -1,0 +1,24 @@
+{
+  "name": "glencoe-3d-viewer",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Glencoe Group drawing and model viewer",
+  "scripts": {
+    "sync:web": "node scripts/sync-web.mjs",
+    "apply-config": "node scripts/apply-app-config.mjs",
+    "sync": "npm run sync:web && npm run apply-config && npx cap sync",
+    "android:debug": "npm run sync && cd android && ./gradlew assembleDebug",
+    "android:release": "npm run sync && cd android && ./gradlew bundleRelease",
+    "ios:sim": "npm run sync && xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Debug -sdk iphonesimulator -destination 'platform=iOS Simulator,name=iPhone 27.2' -derivedDataPath ios/DerivedData CODE_SIGNING_ALLOWED=NO build"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/app": "^9.0.3",
+    "@capacitor/cli": "^9.2.1",
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/ios": "^9.2.1",
+    "@capacitor/splash-screen": "^9.0.3",
+    "@capacitor/status-bar": "^9.0.4"
+  }
+}
